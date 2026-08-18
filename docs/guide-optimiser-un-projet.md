@@ -8,7 +8,9 @@ intégralement sur un simple « coucou », et tu le repaies à chaque rupture de
 
 Il a été écrit à partir d'une exécution réelle sur un projet tiers (`~/revue`,
 Claude Code 2.1.234, `claude-opus-5`). Les chiffres cités sont ceux mesurés, y compris
-les deux fois où la méthode s'est trompée — ces passages sont les plus utiles.
+ceux des quatre fois où la *mesure* s'est trompée : deux verdicts faux, une preuve
+formellement valide et vide de sens, une dérive impossible à neutraliser. Ces passages
+sont les plus utiles du guide.
 
 > **Ordre de grandeur constaté** : un « coucou » dans un projet non optimisé coûtait
 > **55 009 tokens, soit 28 % d'une fenêtre de 200 000**. Dont 21,1 ko pour un seul outil
@@ -231,24 +233,23 @@ seulement la dernière. Deux conséquences qu'on oublie vite :
    `skills-catalog … cost only (no lever yet)`. Il n'y a pas de demi-mesure ici — soit tu
    as trois sessions de vrai travail, soit tu n'as pas ce levier.
 
-### La garde des ≥ 3 sessions
+### Quelle stratégie de corpus choisir
 
-Sur **une seule** capture, les leviers MCP et skills restent muets :
+Sur une capture unique, la garde s'annonce en clair :
 
 ```
 Skills: 52 listed, none qualifies for name-only (1/3 sessions of evidence)
 ```
 
-Ce n'est pas une limitation gratuite. Sur un unique « coucou », *jamais invoqué* est vrai
-**par construction** — ça ne prouve rien. Deux stratégies :
+Deux voies, selon ce que tu cherches :
 
 - **Tu veux juste le plancher** : une capture suffit. Tu obtiens `floor` et le levier
   outils (borné par la denylist pré-validée), et tu laisses le catalogue de skills
-  tranquille. C'est la voie de ce guide.
+  tranquille. **C'est la voie de ce guide**, et celle du § 3.
 - **Tu veux le catalogue de skills** — souvent le plus gros poste après les outils
-  (14–15 % du plancher ici) : capture **≥ 3 sessions de vrai travail**, pas trois
-  « coucou ». Trois sessions triviales franchissent la garde tout en ne prouvant rien :
-  le rapport proposera `name-only` sur la quasi-totalité du catalogue.
+  (14–15 % du plancher ici, 28 % après le tour 1) : capture **≥ 3 sessions de vrai
+  travail**, et applique la parade ci-dessus pour que tes « coucou » de mesure n'entrent
+  pas dans la preuve.
 
 ---
 
@@ -359,8 +360,10 @@ pas, parce qu'il n'était **pas expédié** dans la session « avant ». Cet out
 contextuel — Claude Code l'embarque quand tu travailles depuis la racine d'un dépôt et
 le retire quand tu es déjà dans un worktree. Le refuser était donc un no-op ici.
 **Attends-toi à ce qu'une partie de tes refus ne rapporte rien** : `deny` ne peut retirer
-que ce qui était sur le fil, et le rapport `fine-tune` liste ce qu'*une* capture a vu. Et *tous* les autres blocs sont à **Δ 0 exactement** : le catalogue de skills,
-le CLAUDE.md, le préambule du harness, à l'octet près. C'est la signature d'une paire
+que ce qui était sur le fil, et le rapport `fine-tune` liste ce qu'*une* capture a vu.
+
+Et *tous* les autres blocs sont à **Δ 0 exactement** : le catalogue de skills, le
+CLAUDE.md, le préambule du harness, à l'octet près. C'est la signature d'une paire
 comparable. Si un bloc que ton réglage ne touchait pas bouge, ta paire est confondue et
 le verdict ne vaut rien — voir les deux règles ci-dessous.
 
@@ -407,8 +410,7 @@ worktree et l'« après » à la racine : le CLAUDE.md changeait de chemin à ta
 étaient toujours là — `Workflow` 21,0 ko, `Artifact` 19,0 ko, et un dérisoire `−29 o`
 chacun. (Le sixième, `EnterWorktree`, avait bien disparu — mais à cause du changement de
 `cwd`, pas du refus : raison de plus de ne pas se fier à une seule ligne.) Un deny
-appliqué fait
-**disparaître** la ligne, pas maigrir de 29 octets. **Lis toujours le tableau par bloc,
+appliqué fait **disparaître** la ligne, pas maigrir de 29 octets. **Lis toujours le tableau par bloc,
 jamais le seul verdict.** Le titre en tokens peut bouger pour des raisons qui n'ont rien
 à voir avec ton réglage ; les lignes par bloc, elles, ne mentent pas sur ce qui a été
 retiré du fil.
@@ -445,10 +447,17 @@ boucle :
   preuve mais reste hors de portée de `skillOverrides`, ccsnoop le signale sans jamais
   proposer de clé.
 
-  **Mesuré** : 41 `name-only` écrits, et le bloc passe de **17,5 ko à 4,1 ko — −13,5 ko,
-  soit 77 % du bloc**. Ce qui subsiste, ce sont les noms (que `name-only` conserve par
-  construction) plus les descriptions des skills de plugin qu'aucune clé n'atteint. C'est
-  le levier le plus rentable après les outils, et de loin.
+  **Mesuré** — au prix d'une entorse assumée, à lire avant d'en tirer une conclusion.
+  41 `name-only` écrits, et le bloc passe de **17,5 ko à 4,1 ko — −13,5 ko, soit 77 % du
+  bloc**. Ce qui subsiste, ce sont les noms (que `name-only` conserve par construction)
+  plus les descriptions des skills de plugin qu'aucune clé n'atteint. C'est le levier le
+  plus rentable après les outils, et de loin.
+
+  L'entorse : la preuve derrière ces 41 verdicts était **exactement le corpus vide que le
+  § 5 t'apprend à refuser** — trois « coucou » plus une seule vraie session. Le réglage a
+  donc été appliqué pour valider la *mécanique*, puis **révoqué** ; il n'a jamais été
+  gardé. Ce que ce chiffre établit, c'est combien le levier récupère quand il s'applique,
+  pas qu'il fallait l'appliquer là. Pour la décision, il te faut trois vraies sessions.
 
   Sauf que le `verify` de ce tour-là a titré **−3 048 tokens (−13 %)**, pas −13,5 ko :
 
@@ -464,6 +473,7 @@ boucle :
   ici la paire ne pouvait pas être rendue comparable — un CLAUDE.md vit sa vie. Le tableau
   par bloc est ce qui permet malgré tout d'attribuer −13,5 ko au levier et +4,0 ko à la
   dérive. Le titre en tokens, seul, t'aurait fait sous-estimer le levier d'un facteur 4.
+
 - **CLAUDE.md (25 %)** — aucun levier mécanique. Ce sont tes octets ; la seule action est
   de l'écrire plus court. `claudeMdExcludes` supprime, il ne raccourcit pas.
 - **Préambule du harness (18 %)** — le plancher incompressible. Rien à faire. Il n'est pas
@@ -519,6 +529,8 @@ cd ~/mon-projet && ccsnoop init                # 2. câbler le projet
 #    → redémarrer Claude Code, taper « coucou », un seul tour
 ccsnoop floor                                  # 3. le plancher + son attribution
 ccsnoop floor --detail                         # 3b. catalogues, entrée par entrée
+#    → si tu vises le levier skills : sors d'abord les « coucou » de mesure du dossier,
+#      sinon ils entrent dans la preuve (§ 5)
 ccsnoop fine-tune --json > report.json         # 4. les leviers, en contrat machine
 ccsnoop apply --from report.json --dry-run     # 5. lire le diff
 #    → décider avec ton usage réel en tête, pas seulement le rapport
