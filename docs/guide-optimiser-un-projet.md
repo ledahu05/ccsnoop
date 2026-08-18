@@ -1,0 +1,451 @@
+# Guide — abaisser le plancher de contexte d'un projet avec ccsnoop
+
+Ce guide reproduit, pas à pas, l'optimisation du **plancher de tour 1** d'un projet qui
+n'a jamais entendu parler de ccsnoop. Le plancher, c'est ce que Claude Code expédie
+*avant* que tu aies dit quoi que ce soit d'utile : le préambule du harness, les schémas
+d'outils, les catalogues (skills, agents, outils différés), ton CLAUDE.md. Tu le paies
+intégralement sur un simple « coucou », et tu le repaies à chaque rupture de cache.
+
+Il a été écrit à partir d'une exécution réelle sur un projet tiers (`~/revue`,
+Claude Code 2.1.234, `claude-opus-5`). Les chiffres cités sont ceux mesurés, y compris
+les deux fois où la méthode s'est trompée — ces passages sont les plus utiles.
+
+> **Ordre de grandeur constaté** : un « coucou » dans un projet non optimisé coûtait
+> **55 009 tokens, soit 28 % d'une fenêtre de 200 000**. Dont 21,1 ko pour un seul outil
+> (`Workflow`) que l'utilisateur avait déjà interdit par consigne. Après un tour de
+> boucle — six refus d'outils, rien d'autre — le même « coucou » coûte **23 689 tokens,
+> 12 % de la fenêtre**. Le réglage isolé et vérifié vaut **−18 674 tokens (−44 %)**.
+
+---
+
+## 0. Prérequis
+
+- **Node.js 22+** (`node --version`).
+- **ccsnoop sur le PATH.** Pas encore sur npm : clone puis `npm install -g .` depuis le
+  clone. Sinon, remplace partout `ccsnoop <cmd>` par `node /chemin/vers/ccsnoop/bin/ccsnoop.js <cmd>`.
+- Le projet cible n'a **rien** à installer, et n'a pas besoin de connaître ccsnoop.
+
+Vérifie :
+
+```console
+$ ccsnoop --help        # doit lister init / start / floor / fine-tune / apply / verify
+```
+
+---
+
+## 1. Démarrer le daemon d'enregistrement
+
+```console
+$ ccsnoop start
+ccsnoop start: pid 304, port 41377
+$ ccsnoop status
+running — pid 44723, port 41377, 1 routes, up 266h 8m 9s
+```
+
+Un seul daemon suffit pour **toute** la machine : il est partagé entre tous les projets
+câblés, et il route chaque requête vers le bon dossier de capture. S'il tourne déjà, ne
+le relance pas.
+
+---
+
+## 2. Câbler le projet cible
+
+```console
+$ cd ~/mon-projet
+$ ccsnoop init
+ccsnoop init: capturing /home/moi/mon-projet
+  route 1d6cb0a4 → /home/moi/mon-projet/.ccsnoop/sessions/
+  ANTHROPIC_BASE_URL=http://localhost:41377/1d6cb0a4, ENABLE_TOOL_SEARCH=true → .claude/settings.local.json
+  restart Claude Code for the new env to take effect
+```
+
+Ce que `init` a écrit, exactement :
+
+| Fichier | Contenu ajouté | Pourquoi |
+|---|---|---|
+| `.claude/settings.local.json` | `env.ANTHROPIC_BASE_URL` | fait passer le trafic par le daemon local |
+| `.claude/settings.local.json` | `env.ENABLE_TOOL_SEARCH=true` | Claude Code change de comportement quand il ne parle pas directement à Anthropic ; ce drapeau restaure la fidélité de la capture |
+| `.gitignore` | `.ccsnoop/` (+ `settings.local.json` s'il l'a créé) | les captures ne doivent jamais être commitées |
+| `~/.ccsnoop/routes.json` | `route → dossier de capture` | comment le daemon partagé sait à quel projet appartient une requête |
+
+Tout est annulable en une commande (§ 9).
+
+### Optionnel — installer le skill qui pilote la boucle
+
+```console
+$ ccsnoop skill install     # → .claude/skills/context-tuning/
+```
+
+Le skill ne mesure rien lui-même : il détecte l'état de ccsnoop et enchaîne les
+commandes ci-dessous. Utile si tu veux dire « règle mon contexte » plutôt que de taper
+les commandes. Le guide, lui, les tape.
+
+---
+
+## 3. Capturer l'ouverture
+
+**Redémarre complètement Claude Code dans le projet.** L'`ANTHROPIC_BASE_URL` n'est lu
+qu'au démarrage — c'est la cause n°1 des rapports vides.
+
+Puis, dans cette session neuve :
+
+```
+coucou
+```
+
+**Un seul tour, rien d'autre.** Un message trivial suffit : ccsnoop retient comme
+« ouverture » la première requête portant un `tools[]` ou un catalogue, pas la première
+requête au message long. Ton « coucou » embarque le plancher complet.
+
+> ⚠ **Interactif, pas `claude -p`.** En mode `-p`, Claude Code injecte CLAUDE.md, les
+> hooks et le listing MCP dans le *premier message utilisateur* au lieu de `system[]`.
+> `floor` facture par levier et non par position, donc les totaux restent comparables,
+> mais la surface n'est pas mot-pour-mot celle d'une session interactive — et c'est la
+> session interactive que tu paies au quotidien. De plus l'ouverture d'une session `-p`
+> est précédée d'un aller-retour auxiliaire de ~2,3 ko qu'il a fallu apprendre à écarter
+> (issue #120).
+
+Vérifie que la capture a atterri — **par les métadonnées seulement** :
+
+```console
+$ ls -la .ccsnoop/sessions/*/
+```
+
+> ### 🔒 Discipline de lecture — non négociable
+> `.ccsnoop/sessions/<id>/` contient les corps HTTP **bruts** : la clé d'API est
+> masquée, **le contenu de la conversation ne l'est pas**. Ne `cat` jamais un
+> `.request.http`, un `.response.sse` ou un `manifest.jsonl`, ni pour toi, ni pour un
+> agent, ni pour un rapport. Ne consomme que les sorties dérivées : `floor`,
+> `fine-tune`, `verify`, `report`. Elles ne portent que des sommes d'octets/tokens et
+> des *noms* d'outils.
+
+---
+
+## 4. Mesurer le plancher
+
+```console
+$ ccsnoop floor
+```
+
+Sortie réelle sur `~/revue` :
+
+```
+Headline
+  floor: 55,009 tokens  (28% of a 200,000-token window)
+  proxy: 121.3K bytes — the turn-1 prompt's static blocks
+
+  block                                          bytes  % floor
+  tool: Workflow                                 21.1K      17%
+  tool: Artifact                                 19.0K      16%
+  skills — Skill tool catalog                    16.7K      14%
+  CLAUDE.md .../issue-20-suivi-texte/CLAUDE.md   15.7K      13%
+  harness — system[] preamble                    15.2K      13%
+  tool: AskUserQuestion                           4.8K       4%
+  tool: ScheduleWakeup                            4.6K       4%
+  tool: EnterWorktree                             4.0K       3%
+  agent types — Agent tool catalog                3.1K       3%
+  ...
+```
+
+Deux chiffres, deux natures — ne les confonds jamais :
+
+- **`floor: … tokens`** — des **vrais tokens**, lus dans le champ `usage` de la réponse
+  capturée. Jamais re-tokenisés. C'est le chiffre à citer.
+- **`proxy: … bytes`** — la longueur en octets des blocs statiques. C'est ce qui permet
+  d'**attribuer** le coût bloc par bloc, ce que les tokens ne permettent pas. Un proxy :
+  le rapport octets→tokens n'est pas constant d'un bloc à l'autre.
+
+`--detail` ouvre les catalogues entrée par entrée : quel skill coûte combien, quel type
+d'agent, quel outil différé. Sur `~/revue`, 51 skills pour 16,7 ko, dont `dataviz` à
+1,1 ko et `visual-plan` à 84 o.
+
+```console
+$ ccsnoop floor --detail
+```
+
+---
+
+## 5. Diagnostiquer les leviers
+
+```console
+$ ccsnoop fine-tune
+$ ccsnoop fine-tune --json > report.json     # le contrat machine, pour `apply`
+```
+
+`fine-tune` range chaque levier dans l'un de **deux étages**, et cet étage est une
+propriété de la **preuve**, pas un réglage :
+
+| Levier | Preuve | Étage | Clé écrite |
+|---|---|---|---|
+| outils intégrés | nom ∩ denylist pré-validée **et** jamais appelé | **safe** | `permissions.deny` |
+| serveurs MCP | expédié sur ≥ 3 sessions, jamais appelé | **safe** | `disabledMcpjsonServers` |
+| catalogue de skills | ≥ 3 sessions le listent, jamais invoqué *par le modèle* | **safe** | `skillOverrides` (toujours `name-only`) |
+| hooks `SessionStart` | aucune — injecté à chaque session | **advice** | `hooks.SessionStart` |
+| CLAUDE.md | aucune — injecté à chaque session | **advice** | `claudeMdExcludes` |
+| skills de plugin | dynamique, mais l'action déborde | **advice** | aucune — `enabledPlugins` est signalé, jamais émis |
+| lot des skills fournis | ≥ 3 sessions et pas *un seul* invoqué | **advice** | `disableBundledSkills` |
+
+**safe** = écrit uniquement après un diff présenté et un `--yes` explicite.
+**advice** = affiché en copier-coller, **jamais** écrit.
+
+`skillOverrides` écrit `name-only`, jamais `off` : le skill reste listé et invocable
+(`/nom` marche, « utilise le skill X » marche), seule sa description cesse d'être
+expédiée. Ce qu'on récupère est une description ; ce qu'on perd est la découvrabilité
+spontanée.
+
+### La garde des ≥ 3 sessions
+
+Sur **une seule** capture, les leviers MCP et skills restent muets :
+
+```
+Skills: 52 listed, none qualifies for name-only (1/3 sessions of evidence)
+```
+
+Ce n'est pas une limitation gratuite. Sur un unique « coucou », *jamais invoqué* est vrai
+**par construction** — ça ne prouve rien. Deux stratégies :
+
+- **Tu veux juste le plancher** : une capture suffit. Tu obtiens `floor` et le levier
+  outils (borné par la denylist pré-validée), et tu laisses le catalogue de skills
+  tranquille. C'est la voie de ce guide.
+- **Tu veux le catalogue de skills** — souvent le plus gros poste après les outils
+  (14–15 % du plancher ici) : capture **≥ 3 sessions de vrai travail**, pas trois
+  « coucou ». Trois sessions triviales franchissent la garde tout en ne prouvant rien :
+  le rapport proposera `name-only` sur la quasi-totalité du catalogue.
+
+---
+
+## 6. Décider — l'étape que ccsnoop ne peut pas faire pour toi
+
+`deny ✓` veut dire « dans la denylist pré-validée **et** jamais appelé dans ce corpus ».
+Sur un « coucou », la seconde moitié est vide de sens. **Relis la liste avec ton usage
+réel en tête** ; sur `~/revue`, trois des six outils proposés étaient utilisés par les
+skills du projet lui-même :
+
+| Outil | Coût | Ce que le refus casse réellement |
+|---|---|---|
+| `Workflow` | 21,1 ko | rien — le CLAUDE.md global interdisait déjà les workflows. 21 ko/tour pour un outil proscrit. |
+| `Artifact` | 19,0 ko | `comparatif-avant-apres`, `visual-plan`, `visual-recap`, `show-me` |
+| `AskUserQuestion` | 4,8 ko | les questions à choix multiples ; repli sur la prose |
+| `ScheduleWakeup` | 4,6 ko | l'auto-cadencement de `/loop` |
+| `EnterWorktree` | 4,0 ko | rien, **sauf** si le projet travaille en worktrees |
+| `ReportFindings` | 2,2 ko | la sortie typée de `code-review` |
+
+Même prudence sur le bloc `advice`. ccsnoop proposait :
+
+```json
+{ "claudeMdExcludes": ["/home/chris/revue/.claude/worktrees/issue-20-suivi-texte/CLAUDE.md"] }
+```
+
+15,7 ko, 30 % du `system` — mais c'était le **seul** CLAUDE.md chargé. L'exclure ne le
+raccourcit pas : il supprime les instructions du projet. Le vrai levier était de
+**l'écrire plus court**. C'est exactement pour ça que cet étage est en copier-coller :
+la clé est juste, l'intention ne peut pas être devinée.
+
+---
+
+## 7. Appliquer
+
+Toujours le diff d'abord :
+
+```console
+$ ccsnoop apply --from report.json --dry-run
+ccsnoop apply — proposed safe-subset changes to .claude/settings.json:
+  + permissions.deny: add Workflow, Artifact, AskUserQuestion, ScheduleWakeup, ReportFindings, EnterWorktree
+
+Advice (paste-only — never auto-written):
+```json
+{ "claudeMdExcludes": [ "..." ] }
+```
+```
+
+Puis, sur décision explicite :
+
+```console
+$ ccsnoop apply --from report.json --yes
+```
+
+La fusion est idempotente : appliquer deux fois vaut appliquer une fois, les clés
+étrangères sont refusées, `skillOverrides` est une *map* dont les entrées déjà posées à
+la main survivent, et `.ccsnoop/` n'est jamais touché.
+
+> ⚠ **`settings.json` est le fichier *partagé* du projet** — il sera commité, et les
+> refus s'appliqueront à quiconque clone le dépôt. Pour un réglage strictement personnel,
+> déplace le bloc dans `.claude/settings.local.json` (gitigné par `init`).
+>
+> ⚠ **Appliquer casse le cache de prompt** : `tools[]` et `system` changent, donc le
+> préfixe mis en cache est invalidé. Le tour suivant repaie une écriture de cache. C'est
+> un coût unique, à ne pas confondre avec une régression.
+
+**Redémarre Claude Code.** L'ensemble d'outils expédié n'est recompilé qu'au démarrage.
+
+---
+
+## 8. Vérifier — sinon ce n'est pas du réglage, c'est de la conjecture
+
+```console
+$ ccsnoop verify --before <id-avant> --after <id-après>
+```
+
+`verify` recalcule `floor` des deux côtés et prononce `lowered` / `raised` / `flat`. Le
+titre est en **vrais tokens** ; le détail par bloc est le proxy octets.
+
+Le résultat réel sur `~/revue`, une fois la paire correctement appariée :
+
+```
+Headline — real turn-1 tokens from captured usage
+  before: 42,363 tokens  (21% of window)
+  after:  23,689 tokens  (12% of window)
+  delta:  -18,674 tokens  (-44% of the before floor)
+
+  block                                          before    after      Δbytes
+  tool: Workflow                                  21.0K        0      -21.0K
+  tool: Artifact                                  19.0K        0      -19.0K
+  tool: AskUserQuestion                            4.8K        0       -4.8K
+  tool: ScheduleWakeup                             4.6K        0       -4.6K
+  tool: ReportFindings                             2.1K        0       -2.1K
+  deferred tools — ToolSearch listing               562      547         -15
+  skills — Skill tool catalog                     17.5K    17.5K           0
+  CLAUDE.md /home/chris/revue/CLAUDE.md           15.7K    15.7K           0
+  harness — system[] preamble                     11.6K    11.6K           0
+  ... (tous les autres blocs : 0)
+  total                                          114.2K    62.7K      -51.5K
+
+verdict: FLOOR LOWERED — 18,674 tokens (44% of the before floor)
+```
+
+**Lis ce tableau comme un contrôle de qualité de ta propre mesure**, pas seulement comme
+un résultat. Les cinq outils refusés sont à **zéro** — ils ont disparu, ils n'ont pas
+maigri. Et *tous* les autres blocs sont à **Δ 0 exactement** : le catalogue de skills,
+le CLAUDE.md, le préambule du harness, à l'octet près. C'est la signature d'une paire
+comparable. Si un bloc que ton réglage ne touchait pas bouge, ta paire est confondue et
+le verdict ne vaut rien — voir les deux règles ci-dessous.
+
+Octets et tokens concordent ici (−45 % / −44 %), ce qui n'est pas garanti : le rapport
+octets→tokens varie d'un bloc à l'autre.
+
+Contre la toute première capture — celle du « coucou » d'origine, avant tout réglage —
+le trajet complet est **55 009 → 23 689 tokens, soit −31 320 (−57 %), de 28 % à 12 % de
+la fenêtre**. Ce chiffre-là répond à la question posée (« que coûte mon ouverture ? »)
+mais il n'est **pas** une mesure propre du réglage : cette session tournait dans un
+worktree, donc elle viole la règle 2. Les deux chiffres sont vrais, ils ne répondent pas
+à la même question.
+
+### Les deux règles de comparabilité — j'ai violé les deux, voici le prix
+
+**Règle 1 — la capture *après* doit être postérieure à l'écriture des settings.**
+
+```console
+$ stat -c '%y %n' .claude/settings.json .ccsnoop/sessions/*/0001.request.http
+2026-08-18 07:59:18  .claude/settings.json
+2026-08-18 07:57:44  .../081d7bfb.../0001.request.http     ← 94 s AVANT
+```
+
+J'ai pris pour capture « après » une session antérieure de 94 secondes au `apply`.
+`verify` a comparé deux captures pré-tuning et prononcé, avec assurance,
+**`FLOOR LOWERED — -12 646 tokens (-23 %)`**. Un verdict entièrement faux. `verify` ne
+sait pas quand tes settings ont été écrits : c'est à toi de le savoir.
+
+**Règle 2 — les deux sessions doivent avoir la même forme.** Même répertoire de travail,
+même prompt, même modèle. Dans le faux verdict ci-dessus, l'« avant » tournait dans un
+worktree et l'« après » à la racine : le CLAUDE.md changeait de chemin à taille égale
+(`-15,7 ko` puis `+15,7 ko`, net nul) et le préambule du harness perdait 3,7 ko. Un
+`cwd` différent a suffi à fabriquer 12 646 tokens de gain imaginaire.
+
+**Le contre-indice qui m'a sauvé** : dans la colonne `after`, les six outils refusés
+étaient toujours là — `Workflow` 21,0 ko, `Artifact` 19,0 ko. Un deny appliqué fait
+**disparaître** la ligne, pas maigrir de 29 octets. **Lis toujours le tableau par bloc,
+jamais le seul verdict.** Le titre en tokens peut bouger pour des raisons qui n'ont rien
+à voir avec ton réglage ; les lignes par bloc, elles, ne mentent pas sur ce qui a été
+retiré du fil.
+
+> Que le deny fonctionne est établi indépendamment : la sonde #52 du dépôt l'a mesuré
+> sur le fil — un nom nu dans `permissions.deny` retire vraiment le schéma de `tools[]`
+> (bucket outils 57 522 → 21 603 o, −62,5 %), sans résidu dans `system[]` ni dans le
+> listing différé. Elle documente aussi deux **remboursements** : dénier `Bash` fait
+> apparaître `Glob` (981 o) et `Grep` (3 640 o), ramenant son gain net de 11 694 à
+> 7 073 o ; et le préambule du harness n'est **pas invariant** d'un bras à l'autre.
+> Attends-toi donc à un gain net inférieur à la somme des lignes supprimées.
+
+---
+
+## 8 bis. Où s'arrête ce tour, et quel est le levier suivant
+
+Après le réglage, la composition du plancher a changé de nature — les outils ne le
+dominent plus :
+
+```
+  skills — Skill tool catalog                    17.5K      28%
+  CLAUDE.md /home/chris/revue/CLAUDE.md          15.7K      25%
+  harness — system[] preamble                    11.6K      18%
+  agent types — Agent tool catalog                3.1K       5%
+  ... (outils restants : 12,6 ko au total)
+```
+
+Trois postes valent 71 % de ce qui reste, et chacun demande autre chose que ce tour de
+boucle :
+
+- **Catalogue de skills (28 %)** — le plus gros poste, et le seul encore mécanisable.
+  Il faut franchir la garde des ≥ 3 sessions **de vrai travail** (§ 5), puis `apply`
+  écrira des `skillOverrides: name-only`. Attention : un skill de plugin porte la même
+  preuve mais reste hors de portée de `skillOverrides`, ccsnoop le signale sans jamais
+  proposer de clé.
+- **CLAUDE.md (25 %)** — aucun levier mécanique. Ce sont tes octets ; la seule action est
+  de l'écrire plus court. `claudeMdExcludes` supprime, il ne raccourcit pas.
+- **Préambule du harness (18 %)** — le plancher incompressible. Rien à faire, et il n'est
+  même pas invariant : sa taille varie selon les outils que tu as refusés.
+
+Refaire un tour de boucle n'a d'intérêt que si tu changes de levier. Relancer `apply`
+sur le même corpus est idempotent et ne rendra rien de plus.
+
+---
+
+## 9. Tout défaire
+
+```console
+$ cd ~/mon-projet
+$ ccsnoop init --undo      # retire exactement ce que init avait ajouté
+$ ccsnoop stop             # arrête le daemon
+$ ccsnoop stop --clean     # arrête ET dé-route tous les projets enregistrés
+```
+
+`init --undo` ne touche pas à `.claude/settings.json` : les refus que tu as appliqués
+sont ton réglage, pas de l'instrumentation. Pour les retirer, édite la liste
+`permissions.deny` — c'est réversible sans état caché.
+
+Les captures restent dans `.ccsnoop/` : supprime-le à la main si tu ne veux plus des
+corps de conversation sur ton disque.
+
+---
+
+## Aide-mémoire
+
+```console
+ccsnoop start                                  # 1. daemon (une fois par machine)
+cd ~/mon-projet && ccsnoop init                # 2. câbler le projet
+#    → redémarrer Claude Code, taper « coucou », un seul tour
+ccsnoop floor                                  # 3. le plancher + son attribution
+ccsnoop floor --detail                         # 3b. catalogues, entrée par entrée
+ccsnoop fine-tune --json > report.json         # 4. les leviers, en contrat machine
+ccsnoop apply --from report.json --dry-run     # 5. lire le diff
+#    → décider avec ton usage réel en tête, pas seulement le rapport
+ccsnoop apply --from report.json --yes         # 6. écrire le sous-ensemble safe
+#    → redémarrer Claude Code, RE-taper « coucou », même cwd
+stat -c '%y %n' .claude/settings.json .ccsnoop/sessions/*/0001.request.http
+#    → confirmer que l'« après » est POSTÉRIEUR à l'écriture
+ccsnoop verify --before <avant> --after <après> # 7. prouver que le plancher a bougé
+```
+
+## Les pièges, en un tableau
+
+| Piège | Symptôme | Parade |
+|---|---|---|
+| Pas de redémarrage après `init` | rapport vide, aucune session | quitter *complètement* Claude Code |
+| Pas de redémarrage après `apply` | le plancher ne bouge pas | l'ensemble d'outils n'est recompilé qu'au démarrage |
+| Capture « après » antérieure au `apply` | verdict faux et péremptoire | comparer les `stat -c %y` |
+| `cwd` différent entre avant/après | blocs CLAUDE.md/harness qui bougent seuls | même répertoire, même prompt |
+| Lire le verdict sans le tableau | on croit un gain qui n'existe pas | une ligne retirée disparaît ; elle ne maigrit pas de 29 o |
+| Corpus d'une session pour les skills | `1/3 sessions of evidence` | ≥ 3 sessions de **vrai travail** |
+| Trois « coucou » pour franchir la garde | `name-only` sur tout le catalogue | « jamais invoqué » y est vrai par construction |
+| Appliquer le bloc `advice` sans réfléchir | instructions projet perdues | `claudeMdExcludes` supprime, il ne raccourcit pas |
+| `cat` d'un fichier de capture | contenu de conversation exposé | seulement `floor` / `fine-tune` / `verify` / `report` |
+| Refus mis dans `settings.json` | s'applique à tous les cloneurs du dépôt | `settings.local.json` pour du personnel |

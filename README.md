@@ -738,6 +738,16 @@ capture?) and tells you the single command that advances it — through to the l
 4. **Verify** — re-capture, then `ccsnoop verify --before <id> --after <id>` to see
    whether the turn-1 floor actually moved.
 
+**Walkthrough of that loop, run by hand on a fresh project** (in French):
+[`docs/guide-optimiser-un-projet.md`](docs/guide-optimiser-un-projet.md) — the same four
+steps as CLI commands, with the real numbers from one execution: a `"coucou"` costing
+**55,009 tokens (28% of a 200k window)** brought down to **23,689 (12%)**, the tuning
+itself isolated and verified at **−18,674 tokens (−44%)**. It also records the two ways
+the *measurement* went wrong first — an "after" capture that predated the settings write,
+and a worktree/repo-root `cwd` mismatch — each of which made `verify` print a confident
+and entirely false `FLOOR LOWERED`. Read it as the operator's companion to the design doc
+below.
+
 Full design — the bootstrap state machine and the skill ↔ CLI contract:
 [`docs/context-tuning-skill.md`](docs/context-tuning-skill.md).
 
