@@ -564,6 +564,35 @@ stopped (pid 304)
 > `ccsnoop stop --clean` — but **already-running sessions must still be restarted**;
 > neither `stop` nor `--clean` can reach env they cached at launch.
 
+### Shut down in this order — un-route first, stop second
+
+**While a repo is init'd, the ccsnoop daemon is a hard dependency of that repo.**
+`init` writes `ANTHROPIC_BASE_URL` into `.claude/settings.local.json`, so Claude Code in
+that repo cannot reach Anthropic at all unless the daemon is up. That is a real cost of
+being init'd, not a bug you can configure away — so **stay init'd only while you are
+actually capturing.**
+
+The order that never strands anybody:
+
+```console
+$ cd ~/my-project && ccsnoop init --undo   # 1. un-route each repo you're done with
+#                                            2. restart the Claude Code sessions in them
+$ ccsnoop stop                             # 3. only now stop the daemon
+```
+
+Doing it the other way round — `stop` first — leaves every live session retrying on
+`ConnectionRefused`, and **`init --undo` will not rescue them**: they cached the URL at
+launch, so only a restart clears it. If you have already stopped the daemon and someone
+is blocked, the fastest repair is to bring it back:
+
+```console
+$ ccsnoop start        # same port, same routes — in-flight retries just succeed
+```
+
+then un-route and restart at your leisure. `ccsnoop stop --clean` folds steps 1 and 3
+into one command, but it reaches only the repos listed in `~/.ccsnoop/routes.json` and it
+still cannot restart a running session for you.
+
 **Delete captured data.** Captures live in each repo under `.ccsnoop/`. To throw a
 repo's captures away, delete that folder:
 

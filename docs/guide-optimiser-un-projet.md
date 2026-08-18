@@ -401,12 +401,28 @@ sur le même corpus est idempotent et ne rendra rien de plus.
 
 ## 9. Tout défaire
 
+**L'ordre compte, et il n'est pas intuitif.** Tant qu'un dépôt est init'é, le daemon est
+une **dépendance dure** de ce dépôt : `ANTHROPIC_BASE_URL` est dans son
+`settings.local.json`, donc Claude Code n'y atteint plus Anthropic du tout si le daemon
+est arrêté. Reste donc init'é seulement pendant que tu captures.
+
 ```console
-$ cd ~/mon-projet
-$ ccsnoop init --undo      # retire exactement ce que init avait ajouté
-$ ccsnoop stop             # arrête le daemon
-$ ccsnoop stop --clean     # arrête ET dé-route tous les projets enregistrés
+$ cd ~/mon-projet && ccsnoop init --undo   # 1. dé-router le dépôt
+#                                            2. REDÉMARRER les sessions ouvertes dessus
+$ ccsnoop stop                             # 3. seulement maintenant, arrêter le daemon
 ```
+
+Dans l'autre sens — `stop` d'abord — toutes les sessions vivantes partent en boucle de
+`ConnectionRefused`, et **`init --undo` ne les sauve pas** : elles ont mis l'URL en cache
+au démarrage, seul un redémarrage l'efface. Si c'est déjà arrivé, la réparation la plus
+rapide est de rallumer :
+
+```console
+$ ccsnoop start            # même port, mêmes routes — les retries en vol aboutissent
+```
+
+`ccsnoop stop --clean` fusionne les étapes 1 et 3, mais il n'atteint que les dépôts
+listés dans `~/.ccsnoop/routes.json`, et il ne peut pas redémarrer une session à ta place.
 
 `init --undo` ne touche pas à `.claude/settings.json` : les refus que tu as appliqués
 sont ton réglage, pas de l'instrumentation. Pour les retirer, édite la liste
