@@ -203,6 +203,34 @@ propriété de la **preuve**, pas un réglage :
 expédiée. Ce qu'on récupère est une description ; ce qu'on perd est la découvrabilité
 spontanée.
 
+### Le défaut est le corpus, pas la dernière session
+
+**`fine-tune` diagnostique par défaut *toutes* les sessions du dossier de capture**, pas
+seulement la dernière. Deux conséquences qu'on oublie vite :
+
+- **Son verdict dérive avec le temps.** Chaque session que tu captures entre dans la
+  preuve. Le même `ccsnoop fine-tune` peut se taire aujourd'hui et proposer 41
+  `name-only` la semaine prochaine, sans que rien d'autre n'ait changé.
+- **Tes sessions de mesure polluent la preuve.** Les « coucou » que ce guide te fait
+  capturer comptent comme des sessions où aucun skill n'a été invoqué — évidemment,
+  tu n'as rien fait. Sur cette exécution, la garde des ≥ 3 sessions a été franchie par
+  **trois « coucou » triviaux plus une seule vraie session**, et `fine-tune` a aussitôt
+  proposé `name-only` sur 41 skills et offert `disableBundledSkills` pour 15 autres. La
+  preuve était formellement satisfaite et vide de sens.
+
+**La parade**, dans l'ordre de préférence :
+
+1. **Sors les sessions de mesure du dossier avant de diagnostiquer.** Déplace-les
+   ailleurs (`mv .ccsnoop/sessions/<id> /quelque/part/`), lance `fine-tune`, remets-les.
+   Elles restent disponibles pour `verify`, qui les prend par id.
+2. **Restreins explicitement la portée** avec `--session <id>` ou `--latest`. Attention :
+   c'est une portée *mono-session*, donc les leviers MCP et skills se taisent par
+   construction — utile pour lire un coût, inutile pour obtenir un verdict.
+3. **N'assainis pas jusqu'à moins de trois vraies sessions.** En dessous, le levier skills
+   ne devient pas « faiblement prouvé », il **disparaît** :
+   `skills-catalog … cost only (no lever yet)`. Il n'y a pas de demi-mesure ici — soit tu
+   as trois sessions de vrai travail, soit tu n'as pas ce levier.
+
 ### La garde des ≥ 3 sessions
 
 Sur **une seule** capture, les leviers MCP et skills restent muets :
@@ -498,6 +526,7 @@ survivent au déroutage — c'est de la configuration, pas de l'instrumentation.
 | `cwd` différent entre avant/après | blocs CLAUDE.md/harness qui bougent seuls | même répertoire, même prompt |
 | Lire le verdict sans le tableau | on croit un gain qui n'existe pas | une ligne retirée disparaît ; elle ne maigrit pas de 29 o |
 | Corpus d'une session pour les skills | `1/3 sessions of evidence` | ≥ 3 sessions de **vrai travail** |
+| Oublier que `fine-tune` lit tout le dossier | verdict qui dérive tout seul entre deux runs | sortir les sessions de mesure avant de diagnostiquer |
 | Trois « coucou » pour franchir la garde | `name-only` sur tout le catalogue | « jamais invoqué » y est vrai par construction |
 | Appliquer le bloc `advice` sans réfléchir | instructions projet perdues | `claudeMdExcludes` supprime, il ne raccourcit pas |
 | `cat` d'un fichier de capture | contenu de conversation exposé | seulement `floor` / `fine-tune` / `verify` / `report` |
