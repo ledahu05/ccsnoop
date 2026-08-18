@@ -7,8 +7,10 @@ met à plat B1–B7 et fait tomber les contradictions résiduelles. Chaque affir
 
 **Objet** : un harness de dev qui, sans intervention humaine, monte 7 environnements isolés, lance
 7 vraies sessions `claude -p` à travers le proxy ccsnoop, et compare **avant/après tuning** en
-octets par bucket et en tokens de cache — prouvant que les leviers de `omniris_tuning.md` réduisent
-bien ce qui part sur le fil. Effet de bord assumé : couverture end-to-end du chemin nominal
+octets par bucket et en tokens de cache — prouvant que les leviers de la capture omniris fondatrice
+(`omniris_tuning.md`, absent de ce repo — provenance et corrections dans
+[`docs/research/omniris-tuning.md`](../docs/research/omniris-tuning.md)) réduisent bien ce qui part
+sur le fil. Effet de bord assumé : couverture end-to-end du chemin nominal
 `start → init → claude -p → status → stop → report`.
 
 **Ce que le banc prouve** : le **mécanisme** et l'**ordre de grandeur** d'un levier. Pas l'économie

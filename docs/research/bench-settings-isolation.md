@@ -403,6 +403,10 @@ and stop a daemon whose pidfile it finds there.
 
 ## Corrections to `omniris_tuning.md`
 
+> **Note (added later).** The tuning doc is not in this repo and is not recoverable, so it
+> cannot be fixed in place. The corrections below are carried forward in
+> [`omniris-tuning.md`](omniris-tuning.md). The findings themselves are unchanged.
+
 1. **`--setting-sources managed,system` does not exist.** The tuning doc's lever 3 says
    *"`--setting-sources managed,system` droppe les scopes user/project"*. **[HELP]** and
    **[DOC]** both say the flag takes only `user`, `project`, `local`. There is no way to name

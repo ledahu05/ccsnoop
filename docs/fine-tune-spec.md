@@ -13,7 +13,7 @@ This is a **spec for a builder** — no code ships from the planning effort behi
 
 ## Proof base
 
-`omniris_tuning.md` (repo root) — a real captured omniris session (session `309efa6b`, opus-5, CC v2.1.220): ~28K of 32K tokens/request is config, not conversation; tools=44%, with a per-lever breakdown and a reference `settings.json`. The numbers in the mockups below are illustrative from that session; the implementation emits real bytes via `Segment.bytes`.
+`omniris_tuning.md` — a real captured omniris session (session `309efa6b`, opus-5, CC v2.1.220). **The document itself is not in this repo and is not recoverable**; its provenance, the figures below, and the claims of it that have since been corrected are recorded in [`docs/research/omniris-tuning.md`](research/omniris-tuning.md). From that capture: ~28K of 32K tokens/request is config, not conversation; tools=44%, with a per-lever breakdown and a reference `settings.json`. The numbers in the mockups below are illustrative from that session; the implementation emits real bytes via `Segment.bytes`.
 
 ## Architecture
 
