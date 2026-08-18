@@ -602,6 +602,15 @@ $ rm -rf .ccsnoop
 
 (Because `init` gitignores `.ccsnoop/`, it was never in version control anyway.)
 
+**The same teardown, walked with the incident that motivated it** (in French):
+[`docs/guide-optimiser-un-projet.md` §9](docs/guide-optimiser-un-projet.md#9-refermer-la-boucle--dérouter-puis-tout-défaire).
+The ordering rule above is not a style preference — it was written after a `ccsnoop stop`
+blocked a user mid-task in an init'd repo, and after the follow-up `init --undo` turned out
+to have nothing to undo because the stranded session's token was no longer in
+`routes.json`. The guide also treats un-routing as step 8 of the tuning loop rather than
+optional teardown, for the reason this section states: an init'd repo cannot reach
+Anthropic without the daemon.
+
 ---
 
 ## 7. Command reference
