@@ -314,8 +314,14 @@ verdict: FLOOR LOWERED — 18,674 tokens (44% of the before floor)
 ```
 
 **Lis ce tableau comme un contrôle de qualité de ta propre mesure**, pas seulement comme
-un résultat. Les cinq outils refusés sont à **zéro** — ils ont disparu, ils n'ont pas
-maigri. Et *tous* les autres blocs sont à **Δ 0 exactement** : le catalogue de skills,
+un résultat. Les outils refusés sont à **zéro** — ils ont disparu, ils n'ont pas maigri.
+
+Ils ne sont que **cinq** alors que six noms ont été refusés : `EnterWorktree` n'apparaît
+pas, parce qu'il n'était **pas expédié** dans la session « avant ». Cet outil est
+contextuel — Claude Code l'embarque quand tu travailles depuis la racine d'un dépôt et
+le retire quand tu es déjà dans un worktree. Le refuser était donc un no-op ici.
+**Attends-toi à ce qu'une partie de tes refus ne rapporte rien** : `deny` ne peut retirer
+que ce qui était sur le fil, et le rapport `fine-tune` liste ce qu'*une* capture a vu. Et *tous* les autres blocs sont à **Δ 0 exactement** : le catalogue de skills,
 le CLAUDE.md, le préambule du harness, à l'octet près. C'est la signature d'une paire
 comparable. Si un bloc que ton réglage ne touchait pas bouge, ta paire est confondue et
 le verdict ne vaut rien — voir les deux règles ci-dessous.
@@ -345,14 +351,25 @@ J'ai pris pour capture « après » une session antérieure de 94 secondes au `a
 **`FLOOR LOWERED — -12 646 tokens (-23 %)`**. Un verdict entièrement faux. `verify` ne
 sait pas quand tes settings ont été écrits : c'est à toi de le savoir.
 
+**Corollaire pratique** : décide *où* tu captureras l'« après » **avant** de capturer
+l'« avant », et prends les deux dans les mêmes conditions. Sur cette exécution la
+première baseline a dû être écartée — elle tournait dans un worktree — et la paire
+exploitable a été une *seconde* session pré-tuning, prise par hasard à la racine. Si ta
+seule baseline n'a pas la forme de ta future re-capture, refais-en une **avant**
+d'appliquer : après le `apply`, il est trop tard, le plancher d'origine n'est plus
+observable.
+
 **Règle 2 — les deux sessions doivent avoir la même forme.** Même répertoire de travail,
 même prompt, même modèle. Dans le faux verdict ci-dessus, l'« avant » tournait dans un
 worktree et l'« après » à la racine : le CLAUDE.md changeait de chemin à taille égale
 (`-15,7 ko` puis `+15,7 ko`, net nul) et le préambule du harness perdait 3,7 ko. Un
 `cwd` différent a suffi à fabriquer 12 646 tokens de gain imaginaire.
 
-**Le contre-indice qui m'a sauvé** : dans la colonne `after`, les six outils refusés
-étaient toujours là — `Workflow` 21,0 ko, `Artifact` 19,0 ko. Un deny appliqué fait
+**Le contre-indice qui m'a sauvé** : dans la colonne `after`, cinq des six outils refusés
+étaient toujours là — `Workflow` 21,0 ko, `Artifact` 19,0 ko, et un dérisoire `−29 o`
+chacun. (Le sixième, `EnterWorktree`, avait bien disparu — mais à cause du changement de
+`cwd`, pas du refus : raison de plus de ne pas se fier à une seule ligne.) Un deny
+appliqué fait
 **disparaître** la ligne, pas maigrir de 29 octets. **Lis toujours le tableau par bloc,
 jamais le seul verdict.** Le titre en tokens peut bouger pour des raisons qui n'ont rien
 à voir avec ton réglage ; les lignes par bloc, elles, ne mentent pas sur ce qui a été
@@ -399,7 +416,7 @@ sur le même corpus est idempotent et ne rendra rien de plus.
 
 ---
 
-## 9. Tout défaire
+## 9. Refermer la boucle — dérouter, puis tout défaire
 
 **L'ordre compte, et il n'est pas intuitif.** Tant qu'un dépôt est init'é, le daemon est
 une **dépendance dure** de ce dépôt : `ANTHROPIC_BASE_URL` est dans son
@@ -449,7 +466,14 @@ ccsnoop apply --from report.json --yes         # 6. écrire le sous-ensemble saf
 stat -c '%y %n' .claude/settings.json .ccsnoop/sessions/*/0001.request.http
 #    → confirmer que l'« après » est POSTÉRIEUR à l'écriture
 ccsnoop verify --before <avant> --after <après> # 7. prouver que le plancher a bougé
+cd ~/mon-projet && ccsnoop init --undo         # 8. dérouter — ne reste pas init'é « au cas où »
+#    → redémarrer les sessions ouvertes sur le projet
+ccsnoop stop                                   # 9. seulement maintenant, arrêter le daemon
 ```
+
+Les étapes 8 et 9 ne sont pas optionnelles : tant que le projet est init'é, il ne
+fonctionne plus sans le daemon. Tes réglages (`permissions.deny`, `skillOverrides`)
+survivent au déroutage — c'est de la configuration, pas de l'instrumentation.
 
 ## Les pièges, en un tableau
 
@@ -465,3 +489,6 @@ ccsnoop verify --before <avant> --after <après> # 7. prouver que le plancher a 
 | Appliquer le bloc `advice` sans réfléchir | instructions projet perdues | `claudeMdExcludes` supprime, il ne raccourcit pas |
 | `cat` d'un fichier de capture | contenu de conversation exposé | seulement `floor` / `fine-tune` / `verify` / `report` |
 | Refus mis dans `settings.json` | s'applique à tous les cloneurs du dépôt | `settings.local.json` pour du personnel |
+| `stop` avant d'avoir dérouté | sessions vivantes en `ConnectionRefused` | `ccsnoop start` répare tout de suite ; dérouter *puis* stopper |
+| Rester init'é « au cas où » | le projet ne marche plus sans le daemon | `init --undo` dès la fin de la mesure |
+| Attendre un gain sur chaque refus | des lignes absentes du tableau | `deny` ne retire que ce qui était sur le fil (ex. `EnterWorktree`) |
