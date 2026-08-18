@@ -444,6 +444,26 @@ boucle :
   écrira des `skillOverrides: name-only`. Attention : un skill de plugin porte la même
   preuve mais reste hors de portée de `skillOverrides`, ccsnoop le signale sans jamais
   proposer de clé.
+
+  **Mesuré** : 41 `name-only` écrits, et le bloc passe de **17,5 ko à 4,1 ko — −13,5 ko,
+  soit 77 % du bloc**. Ce qui subsiste, ce sont les noms (que `name-only` conserve par
+  construction) plus les descriptions des skills de plugin qu'aucune clé n'atteint. C'est
+  le levier le plus rentable après les outils, et de loin.
+
+  Sauf que le `verify` de ce tour-là a titré **−3 048 tokens (−13 %)**, pas −13,5 ko :
+
+  ```
+  skills — Skill tool catalog     17.5K → 4.1K    -13.5K   ← le levier
+  CLAUDE.md /home/…/CLAUDE.md     15.7K → 19.7K   +4.0K    ← rien à voir
+  harness — system[] preamble     11.6K → 11.6K   -12      (bruit)
+  tous les autres blocs                              0
+  ```
+
+  Le CLAUDE.md du projet avait grossi de 4,0 ko entre les deux captures, pour des raisons
+  étrangères au réglage. **Deuxième démonstration de la règle 2**, et la plus instructive :
+  ici la paire ne pouvait pas être rendue comparable — un CLAUDE.md vit sa vie. Le tableau
+  par bloc est ce qui permet malgré tout d'attribuer −13,5 ko au levier et +4,0 ko à la
+  dérive. Le titre en tokens, seul, t'aurait fait sous-estimer le levier d'un facteur 4.
 - **CLAUDE.md (25 %)** — aucun levier mécanique. Ce sont tes octets ; la seule action est
   de l'écrire plus court. `claudeMdExcludes` supprime, il ne raccourcit pas.
 - **Préambule du harness (18 %)** — le plancher incompressible. Rien à faire. Il n'est pas

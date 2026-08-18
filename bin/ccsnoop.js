@@ -111,7 +111,7 @@ async function runStop(home, args) {
   // can't suppress it. Advisory, on stderr so a `pid=$(ccsnoop stop)` capture
   // stays clean; exit stays 0 because we did stop successfully.
   if (result.stranded && result.stranded.length) {
-    console.error(formatStrandedWarning(daemon.summarizeStranded(result.stranded)));
+    console.error(daemon.formatStrandedWarning(daemon.summarizeStranded(result.stranded)));
   }
   let cleanFailed = false;
   if (clean) {
@@ -127,40 +127,6 @@ async function runStop(home, args) {
   process.exit(cleanFailed ? 1 : result.exitCode);
 }
 
-/**
- * Render the stranded-session warning as one block. One line per working tree
- * (a session's main process + its subagents/hooks all share the cached env).
- * @param {{ count: number, groups: Array<{ cwd: string, pids: number[], token: string }> }} summary
- * @returns {string}
- */
-function formatStrandedWarning(summary) {
-  const lines = [
-    `⚠ ${summary.count} Claude Code session${summary.count === 1 ? '' : 's'} still route${
-      summary.count === 1 ? 's' : ''
-    } through ccsnoop (now stopped) and will hit ConnectionRefused until restarted:`,
-  ];
-  for (const g of summary.groups) {
-    lines.push(`    ${g.cwd}  [pid ${g.pids.join(', ')}]`);
-  }
-  // Do NOT present restart and `init --undo` as alternatives: each session caches
-  // ANTHROPIC_BASE_URL in-process, so un-routing on disk does not unblock a session
-  // already running. Restart is the only thing that clears the cache — `init --undo`
-  // decides what the session picks up *next* time. Naming them as an either/or sent a
-  // real user chasing an `init --undo` that had nothing to undo while their session
-  // sat in a ConnectionRefused retry loop.
-  lines.push(
-    '  A session caches ANTHROPIC_BASE_URL in-process: only RESTARTING it clears the cache.',
-    '  `ccsnoop init --undo` un-routes a repo on disk — it does NOT unblock a running session.',
-    '',
-    '  to unblock now, without touching anything   ccsnoop start',
-    '  to stop capturing this repo for good        ccsnoop init --undo  (in the repo), then restart it',
-    '  to un-route every repo before stopping      ccsnoop stop --clean',
-    '',
-    '  Note: --clean only reaches repos listed in ~/.ccsnoop/routes.json. A session holding a',
-    '  token that is no longer registered is not covered by it — restart that one.',
-  );
-  return lines.join('\n');
-}
 
 /**
  * `status` — running (exit 0) / stopped (exit 1) (spec §3.4).

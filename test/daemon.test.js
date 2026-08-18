@@ -318,6 +318,57 @@ test('summarizeStranded groups by cwd with sorted pids', () => {
   assert.ok(summary.groups.find((g) => g.cwd === '(unknown cwd)' && g.pids[0] === 7));
 });
 
+// ── formatStrandedWarning (the message that has to get the fix order right) ───
+
+test('formatStrandedWarning: restart and `init --undo` are NOT offered as alternatives', () => {
+  const out = daemon.formatStrandedWarning(
+    daemon.summarizeStranded([{ pid: 5, cwd: '/a', token: 't1', url: 'u' }]),
+  );
+  // The regression this guards: an earlier wording read "Restart them (or run
+  // `ccsnoop init --undo` in each repo)", which sends the reader to an undo that
+  // cannot unblock a session already running — its env was cached at launch.
+  assert.doesNotMatch(out, /\(or run/, 'must not present the two fixes as an either/or');
+  assert.match(out, /only RESTARTING it clears the cache/, 'says what actually clears it');
+  assert.match(
+    out,
+    /init --undo` un-routes a repo on disk — it does NOT unblock a running session/,
+    'states plainly what init --undo does not do',
+  );
+});
+
+test('formatStrandedWarning: names all three exits, and --clean\'s reach', () => {
+  const out = daemon.formatStrandedWarning(
+    daemon.summarizeStranded([{ pid: 5, cwd: '/a', token: 't1', url: 'u' }]),
+  );
+  assert.match(out, /ccsnoop start/, 'the unblock-now exit');
+  assert.match(out, /ccsnoop init --undo/, 'the stop-capturing exit');
+  assert.match(out, /ccsnoop stop --clean/, 'the un-route-everything exit');
+  // --clean iterates routes.json, so a session holding an unregistered token is
+  // outside its reach. Saying so is the difference between a fix and a wild goose
+  // chase — this is the case that actually occurred.
+  assert.match(out, /routes\.json/, 'discloses that --clean reads routes.json');
+  assert.match(out, /no longer registered is not covered/, "discloses --clean's blind spot");
+});
+
+test('formatStrandedWarning: one group per cwd, pids listed, singular vs plural', () => {
+  const one = daemon.formatStrandedWarning(
+    daemon.summarizeStranded([{ pid: 5, cwd: '/solo', token: 't', url: 'u' }]),
+  );
+  assert.match(one, /^⚠ 1 Claude Code session still routes through ccsnoop/, 'singular agrees');
+  assert.match(one, /^ {4}\/solo {2}\[pid 5\]$/m);
+
+  const many = daemon.formatStrandedWarning(
+    daemon.summarizeStranded([
+      { pid: 5, cwd: '/a', token: 't1', url: 'u' },
+      { pid: 3, cwd: '/a', token: 't1', url: 'u' },
+      { pid: 9, cwd: '/b', token: 't2', url: 'u' },
+    ]),
+  );
+  assert.match(many, /^⚠ 2 Claude Code sessions still route through ccsnoop/, 'plural agrees');
+  assert.match(many, /^ {4}\/a {2}\[pid 3, 5\]$/m, 'pids grouped by cwd and sorted');
+  assert.match(many, /^ {4}\/b {2}\[pid 9\]$/m);
+});
+
 test('stop returns stranded sessions (injected scan) on the not-running path', async () => {
   const home = mkHome();
   const sentinel = [{ pid: 1, cwd: '/x', token: 't', url: 'u' }];
