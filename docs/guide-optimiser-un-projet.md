@@ -13,8 +13,9 @@ les deux fois où la méthode s'est trompée — ces passages sont les plus util
 > **Ordre de grandeur constaté** : un « coucou » dans un projet non optimisé coûtait
 > **55 009 tokens, soit 28 % d'une fenêtre de 200 000**. Dont 21,1 ko pour un seul outil
 > (`Workflow`) que l'utilisateur avait déjà interdit par consigne. Après un tour de
-> boucle — six refus d'outils, rien d'autre — le même « coucou » coûte **23 689 tokens,
-> 12 % de la fenêtre**. Le réglage isolé et vérifié vaut **−18 674 tokens (−44 %)**.
+> boucle — six refus d'outils, rien d'autre, dont **cinq** ont effectivement payé — le même
+> « coucou » coûte **23 689 tokens, 12 % de la fenêtre**. Le réglage isolé et vérifié vaut
+> **−18 674 tokens (−44 %)**.
 
 ---
 
@@ -37,9 +38,9 @@ $ ccsnoop --help        # doit lister init / start / floor / fine-tune / apply /
 
 ```console
 $ ccsnoop start
-ccsnoop start: pid 304, port 41377
+ccsnoop start: pid 695528, port 41377
 $ ccsnoop status
-running — pid 44723, port 41377, 1 routes, up 266h 8m 9s
+running — pid 695528, port 41377, 1 routes, up 1s
 ```
 
 Un seul daemon suffit pour **toute** la machine : il est partagé entre tous les projets
@@ -54,10 +55,13 @@ le relance pas.
 $ cd ~/mon-projet
 $ ccsnoop init
 ccsnoop init: capturing /home/moi/mon-projet
-  route 1d6cb0a4 → /home/moi/mon-projet/.ccsnoop/sessions/
-  ANTHROPIC_BASE_URL=http://localhost:41377/1d6cb0a4, ENABLE_TOOL_SEARCH=true → .claude/settings.local.json
+  route a1b2c3d4 → /home/moi/mon-projet/.ccsnoop/sessions/
+  ANTHROPIC_BASE_URL=http://localhost:41377/a1b2c3d4, ENABLE_TOOL_SEARCH=true → .claude/settings.local.json
   restart Claude Code for the new env to take effect
 ```
+
+Le token de route est `sha256(<racine de capture absolue>)[:8]` — il sera différent chez
+toi, et c'est normal. Ce n'est pas un secret : le daemon n'écoute que sur `localhost`.
 
 Ce que `init` a écrit, exactement :
 
@@ -156,8 +160,14 @@ Deux chiffres, deux natures — ne les confonds jamais :
   le rapport octets→tokens n'est pas constant d'un bloc à l'autre.
 
 `--detail` ouvre les catalogues entrée par entrée : quel skill coûte combien, quel type
-d'agent, quel outil différé. Sur `~/revue`, 51 skills pour 16,7 ko, dont `dataviz` à
-1,1 ko et `visual-plan` à 84 o.
+d'agent, quel outil différé. Sur `~/revue`, 51 entrées de catalogue pour 16,7 ko, dont
+`dataviz` à 1,1 ko et `visual-plan` à 84 o.
+
+> Ne t'étonne pas si `fine-tune` annonce **52 skills** là où `floor --detail` en compte
+> **51** : ce sont deux compteurs distincts — `floor` découpe le bloc de catalogue
+> réellement expédié, `fine-tune` énumère la population de skills qu'il a diagnostiquée
+> (elle inclut les skills hors de portée d'un `skillOverrides`). L'écart n'est pas une
+> erreur, mais ne fais pas d'arithmétique entre les deux.
 
 ```console
 $ ccsnoop floor --detail
@@ -227,7 +237,7 @@ skills du projet lui-même :
 | `Artifact` | 19,0 ko | `comparatif-avant-apres`, `visual-plan`, `visual-recap`, `show-me` |
 | `AskUserQuestion` | 4,8 ko | les questions à choix multiples ; repli sur la prose |
 | `ScheduleWakeup` | 4,6 ko | l'auto-cadencement de `/loop` |
-| `EnterWorktree` | 4,0 ko | rien, **sauf** si le projet travaille en worktrees |
+| `EnterWorktree` | 4,0 ko | rien — mais son refus n'a **rien rapporté** ici, voir § 8 |
 | `ReportFindings` | 2,2 ko | la sortie typée de `code-review` |
 
 Même prudence sur le bloc `advice`. ccsnoop proposait :
@@ -247,7 +257,7 @@ la clé est juste, l'intention ne peut pas être devinée.
 
 Toujours le diff d'abord :
 
-```console
+````console
 $ ccsnoop apply --from report.json --dry-run
 ccsnoop apply — proposed safe-subset changes to .claude/settings.json:
   + permissions.deny: add Workflow, Artifact, AskUserQuestion, ScheduleWakeup, ReportFindings, EnterWorktree
@@ -256,7 +266,7 @@ Advice (paste-only — never auto-written):
 ```json
 { "claudeMdExcludes": [ "..." ] }
 ```
-```
+````
 
 Puis, sur décision explicite :
 
@@ -395,7 +405,7 @@ dominent plus :
   CLAUDE.md /home/chris/revue/CLAUDE.md          15.7K      25%
   harness — system[] preamble                    11.6K      18%
   agent types — Agent tool catalog                3.1K       5%
-  ... (outils restants : 12,6 ko au total)
+  ... (les 10 outils restants : ~14,3 ko au total, 23 %)
 ```
 
 Trois postes valent 71 % de ce qui reste, et chacun demande autre chose que ce tour de
@@ -408,8 +418,11 @@ boucle :
   proposer de clé.
 - **CLAUDE.md (25 %)** — aucun levier mécanique. Ce sont tes octets ; la seule action est
   de l'écrire plus court. `claudeMdExcludes` supprime, il ne raccourcit pas.
-- **Préambule du harness (18 %)** — le plancher incompressible. Rien à faire, et il n'est
-  même pas invariant : sa taille varie selon les outils que tu as refusés.
+- **Préambule du harness (18 %)** — le plancher incompressible. Rien à faire. Il n'est pas
+  strictement invariant non plus : la sonde #52 a vu 45 octets de contenu bouger en
+  déniant `Bash` (le prompt cesse de recommander `Bash` et recommande `Glob`/`Grep`). Mais
+  sur cette exécution il est resté **à l'octet près identique** (11,6 ko → 11,6 ko) — ce
+  qui a bougé de 15,2 à 11,6 ko, c'est le changement de `cwd`, pas les refus.
 
 Refaire un tour de boucle n'a d'intérêt que si tu changes de levier. Relancer `apply`
 sur le même corpus est idempotent et ne rendra rien de plus.
